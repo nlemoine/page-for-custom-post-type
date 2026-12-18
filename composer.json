@@ -43,7 +43,7 @@
         "wp-plugin/advanced-custom-fields": "^6",
         "wp-plugin/autodescription": "^5.1",
         "wp-plugin/polylang": "^3.4",
-        "wp-plugin/wordpress-seo": "^26 || ^27",
+        "wp-plugin/wordpress-seo": "^26 || ^27 || ^28 || ^29",
         "wp-cli/wp-cli": "^3",
         "wp-cli/i18n-command": "^3"
     },

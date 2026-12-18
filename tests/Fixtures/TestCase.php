@@ -124,7 +124,7 @@ abstract class TestCase extends Test_Case
      *
      * @param int $count Number of books to create
      */
-    protected function createBooks(int $count = 30): void
+    protected function createBooks(int $count = 12): void
     {
         $this->bookIds = $this->getOrCreatePosts(self::BOOK_POST_TYPE, $count);
 

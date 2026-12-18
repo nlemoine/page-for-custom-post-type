@@ -192,7 +192,7 @@ class RewriteManagerTest extends TestCase
         $tagIndex = array_search('%' . self::BOOK_POST_TYPE . '%', $wp_rewrite->rewritecode, true);
 
         $this->assertNotFalse($tagIndex);
-        $this->assertSame('(?!page)([^/]+)', $wp_rewrite->rewritereplace[$tagIndex]);
+        $this->assertSame('(?!page/[0-9]+/?$)([^/]+)', $wp_rewrite->rewritereplace[$tagIndex]);
     }
 
     public function testAddRewriteTagsFollowsThePaginationBase(): void
@@ -209,7 +209,7 @@ class RewriteManagerTest extends TestCase
 
         $tagIndex = array_search('%' . self::BOOK_POST_TYPE . '%', $wp_rewrite->rewritecode, true);
 
-        $this->assertSame('(?!pagina)([^/]+)', $wp_rewrite->rewritereplace[$tagIndex]);
+        $this->assertSame('(?!pagina/[0-9]+/?$)([^/]+)', $wp_rewrite->rewritereplace[$tagIndex]);
     }
 
     public function testAddRewriteTagsKeepsTheHierarchicalRegex(): void
@@ -230,7 +230,7 @@ class RewriteManagerTest extends TestCase
 
         $tagIndex = array_search('%hierarchical_cpt%', $wp_rewrite->rewritecode, true);
 
-        $this->assertSame('(?!page)(.+?)', $wp_rewrite->rewritereplace[$tagIndex]);
+        $this->assertSame('(?!page/[0-9]+/?$)(.+?)', $wp_rewrite->rewritereplace[$tagIndex]);
 
         unregister_post_type('hierarchical_cpt');
     }
@@ -251,18 +251,18 @@ class RewriteManagerTest extends TestCase
     public static function mangledRulesProvider(): iterable
     {
         yield 'stripped parentheses' => [
-            ['books/?!page[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]'],
-            ['books/(?!page)[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]'],
+            ['books/?!page/[0-9]+/?$[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]'],
+            ['books/(?!page/[0-9]+/?$)[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]'],
         ];
 
         yield 'stripped parentheses, hierarchical' => [
-            ['books/?!page.+?/attachment/([^/]+)/?$' => 'index.php?attachment=$matches[1]'],
-            ['books/(?!page).+?/attachment/([^/]+)/?$' => 'index.php?attachment=$matches[1]'],
+            ['books/?!page/[0-9]+/?$.+?/attachment/([^/]+)/?$' => 'index.php?attachment=$matches[1]'],
+            ['books/(?!page/[0-9]+/?$).+?/attachment/([^/]+)/?$' => 'index.php?attachment=$matches[1]'],
         ];
 
         yield 'an intact exclusion is left alone' => [
-            ['books/(?!page)([^/]+)/?$' => 'index.php?book=$matches[1]'],
-            ['books/(?!page)([^/]+)/?$' => 'index.php?book=$matches[1]'],
+            ['books/(?!page/[0-9]+/?$)([^/]+)/?$' => 'index.php?book=$matches[1]'],
+            ['books/(?!page/[0-9]+/?$)([^/]+)/?$' => 'index.php?book=$matches[1]'],
         ];
 
         yield 'an unrelated rule is left alone' => [
@@ -274,8 +274,8 @@ class RewriteManagerTest extends TestCase
     public function testRestorePaginationExclusionNeverDropsACollidingRule(): void
     {
         $rules = [
-            'books/?!page[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]',
-            'books/(?!page)[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]&custom=1',
+            'books/?!page/[0-9]+/?$[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]',
+            'books/(?!page/[0-9]+/?$)[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]&custom=1',
         ];
 
         $this->assertSame($rules, $this->rewriteManager->restorePaginationExclusion($rules));
@@ -284,13 +284,13 @@ class RewriteManagerTest extends TestCase
     public function testRestorePaginationExclusionKeepsRuleOrder(): void
     {
         $rules = [
-            'books/?!page[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]',
-            'books/(?!page)([^/]+)/?$' => 'index.php?book=$matches[1]',
+            'books/?!page/[0-9]+/?$[^/]+/([^/]+)/?$' => 'index.php?attachment=$matches[1]',
+            'books/(?!page/[0-9]+/?$)([^/]+)/?$' => 'index.php?book=$matches[1]',
         ];
 
         $this->assertSame([
-            'books/(?!page)[^/]+/([^/]+)/?$',
-            'books/(?!page)([^/]+)/?$',
+            'books/(?!page/[0-9]+/?$)[^/]+/([^/]+)/?$',
+            'books/(?!page/[0-9]+/?$)([^/]+)/?$',
         ], array_keys($this->rewriteManager->restorePaginationExclusion($rules)));
     }
 

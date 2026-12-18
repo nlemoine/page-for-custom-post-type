@@ -142,7 +142,7 @@ final class RewriteManager
      * a single from the single's own match, with
      * str_replace(['(', ')'], '', $match) to drop the capture groups so that
      * the attachment name is always $matches[1]. That also strips the ones of
-     * the lookahead added by addRewriteTags() and leaves a literal "?!page"
+     * the lookahead added by addRewriteTags() and leaves its bare content
      * behind, which matches nothing: attachment URLs under a single end up
      * matching no rule at all and 404.
      *
@@ -164,7 +164,9 @@ final class RewriteManager
         $restored = [];
 
         foreach ($rules as $regex => $query) {
-            $fixed = preg_replace($pattern, $exclusion, $regex);
+            // A callback, so that nothing in the exclusion is read as a
+            // backreference.
+            $fixed = preg_replace_callback($pattern, static fn (): string => $exclusion, $regex);
 
             // Never restore onto a regex that already exists, that would drop
             // a rule.
@@ -181,7 +183,12 @@ final class RewriteManager
     }
 
     /**
-     * The lookahead keeping a post name from matching the pagination base.
+     * The lookahead keeping the post type rules off the archive pagination.
+     *
+     * It excludes the pagination base followed by a page number and nothing
+     * else, which is the one URL the page has to keep. Excluding the base
+     * alone would take every post whose name starts with it along: with
+     * "page", a post named "pagemaster" could never be reached.
      *
      * The base is translatable, so it is read from WP_Rewrite rather than
      * hardcoded, the way core builds its own pagination rules.
@@ -191,7 +198,7 @@ final class RewriteManager
         /** @var \WP_Rewrite */
         global $wp_rewrite;
 
-        return \sprintf('(?!%s)', $wp_rewrite->pagination_base);
+        return \sprintf('(?!%s/[0-9]+/?$)', $wp_rewrite->pagination_base);
     }
 
     /**

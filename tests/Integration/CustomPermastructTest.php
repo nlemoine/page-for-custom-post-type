@@ -121,7 +121,7 @@ class CustomPermastructTest extends TestCase
         $tagIndex = array_search('%' . self::BOOK_POST_TYPE . '%', $wp_rewrite->rewritecode, true);
 
         $this->assertNotFalse($tagIndex);
-        $this->assertStringContainsString('(?!page)', $wp_rewrite->rewritereplace[$tagIndex]);
+        $this->assertStringContainsString('(?!page/[0-9]+/?$)', $wp_rewrite->rewritereplace[$tagIndex]);
     }
 
     public function testPaginationBaseIsNotExcludedWhenUseSlugDisabled(): void
@@ -136,6 +136,6 @@ class CustomPermastructTest extends TestCase
         $tagIndex = array_search('%' . self::BOOK_POST_TYPE . '%', $wp_rewrite->rewritecode, true);
 
         $this->assertNotFalse($tagIndex);
-        $this->assertStringNotContainsString('(?!page)', $wp_rewrite->rewritereplace[$tagIndex]);
+        $this->assertStringNotContainsString('(?!page/[0-9]+/?$)', $wp_rewrite->rewritereplace[$tagIndex]);
     }
 }

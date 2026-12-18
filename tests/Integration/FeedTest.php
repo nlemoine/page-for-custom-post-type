@@ -88,7 +88,7 @@ class FeedTest extends TestCase
 
         global $wp_query;
 
-        $this->assertMatchedRule('home-for-books/(?!page)([^/]+)/(feed|rdf|rss|rss2|atom)/?$');
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)([^/]+)/(feed|rdf|rss|rss2|atom)/?$');
         $this->assertFalse($wp_query->is_404);
         $this->assertTrue($wp_query->is_feed);
         $this->assertTrue($wp_query->is_comment_feed);
@@ -102,7 +102,7 @@ class FeedTest extends TestCase
 
         $this->get(get_permalink($this->bookIds[0]) . 'feed/rss2/');
 
-        $this->assertMatchedRule('home-for-books/(?!page)([^/]+)/feed/(feed|rdf|rss|rss2|atom)/?$');
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)([^/]+)/feed/(feed|rdf|rss|rss2|atom)/?$');
         $this->assertTrue(is_singular(self::BOOK_POST_TYPE));
         $this->assertSame($this->bookIds[0], get_queried_object_id());
         $this->assertSame('rss2', get_query_var('feed'));
@@ -134,7 +134,7 @@ class FeedTest extends TestCase
 
         // Matched as a single named "feed", the child page fallback resolves
         // it back to the page.
-        $this->assertMatchedRule('home-for-books/(?!page)([^/]+)(?:/([0-9]+))?/?$');
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)([^/]+)(?:/([0-9]+))?/?$');
         $this->assertIsBookArchiveFeed();
     }
 
@@ -144,7 +144,7 @@ class FeedTest extends TestCase
 
         $this->get($this->getBookHomeUrl() . 'feed/rss2/');
 
-        $this->assertMatchedRule('home-for-books/(?!page)([^/]+)/(feed|rdf|rss|rss2|atom)/?$');
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)([^/]+)/(feed|rdf|rss|rss2|atom)/?$');
         $this->assertSame('rss2', get_query_var('feed'));
         $this->assertIsBookArchiveFeed();
     }
@@ -155,7 +155,7 @@ class FeedTest extends TestCase
 
         $this->get($this->getBookHomeUrl() . 'rss2/');
 
-        $this->assertMatchedRule('home-for-books/(?!page)([^/]+)(?:/([0-9]+))?/?$');
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)([^/]+)(?:/([0-9]+))?/?$');
         $this->assertIsBookArchiveFeed();
     }
 

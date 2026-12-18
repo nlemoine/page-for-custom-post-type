@@ -6,6 +6,7 @@ namespace n5s\PageForCustomPostType\Tests\Integration;
 
 use n5s\PageForCustomPostType\Core\Api;
 use n5s\PageForCustomPostType\Tests\Fixtures\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Integration tests for the archive pagination rule.
@@ -148,7 +149,7 @@ class ArchivePaginationTest extends TestCase
 
         $this->get($permalink);
 
-        $this->assertMatchedRule('home-for-books/(?!page)[^/]+/([^/]+)/?$');
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)[^/]+/([^/]+)/?$');
         $this->assertTrue(is_attachment());
         $this->assertSame($attachmentId, get_queried_object_id());
     }
@@ -164,7 +165,7 @@ class ArchivePaginationTest extends TestCase
             get_post_field('post_name', $this->bookIds[0])
         )));
 
-        $this->assertMatchedRule('home-for-books/(?!page)[^/]+/attachment/([^/]+)/?$');
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)[^/]+/attachment/([^/]+)/?$');
         $this->assertTrue(is_attachment());
         $this->assertSame($attachmentId, get_queried_object_id());
     }
@@ -181,7 +182,7 @@ class ArchivePaginationTest extends TestCase
 
         $this->get(get_attachment_link($attachmentId));
 
-        $this->assertMatchedRule('home-for-books/(?!page)(.+?)(?:/([0-9]+))?/?$');
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)(.+?)(?:/([0-9]+))?/?$');
         $this->assertTrue(is_attachment());
         $this->assertSame($attachmentId, get_queried_object_id());
     }
@@ -198,6 +199,41 @@ class ArchivePaginationTest extends TestCase
         $this->get(home_url('/home-for-books/page/2/'));
 
         $this->assertIsBookArchivePageTwo();
+    }
+
+    // -----------------------------------------------------------------
+    // Post names around the pagination base
+    //
+    // Only /{page}/page/{number}/ belongs to the archive. A post whose name
+    // starts with the base, or is the base, keeps its own URL.
+    // -----------------------------------------------------------------
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function namesAroundThePaginationBaseProvider(): iterable
+    {
+        yield 'starts with the base' => ['pagemaster'];
+        yield 'the base itself' => ['page'];
+        yield 'the base and a number' => ['page2'];
+        yield 'the base, a dash and a number' => ['page-2'];
+    }
+
+    #[DataProvider('namesAroundThePaginationBaseProvider')]
+    public function testPostNamedAroundThePaginationBaseIsReachable(string $name): void
+    {
+        $this->enableUseSlug();
+
+        $bookId = (int) static::factory()->post->create([
+            'post_type' => self::BOOK_POST_TYPE,
+            'post_name' => $name,
+        ]);
+        $this->assertSame($name, get_post_field('post_name', $bookId));
+
+        $this->get(home_url("/home-for-books/{$name}/"));
+
+        $this->assertTrue(is_singular(self::BOOK_POST_TYPE));
+        $this->assertSame($bookId, get_queried_object_id());
     }
 
     // -----------------------------------------------------------------

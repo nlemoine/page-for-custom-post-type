@@ -9,16 +9,20 @@ use n5s\PageForCustomPostType\Tests\Fixtures\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Integration tests for the archive pagination rule.
+ * Integration tests for the archive pagination.
  *
  * The plugin disables has_archive and serves the archive from the page, so
- * core generates no pagination rule for that base. When the post type is
- * rebased on the page slug, /{page}/page/2/ collides with the single rule.
- * The plugin registers an explicit rule on top to resolve it to the page.
+ * core generates no pagination rule for that base. Wherever the post type
+ * rules and the page share a base, /{page}/page/2/ collides with the single
+ * rule. A lookahead on the post type's rewrite tag keeps the single rules off
+ * that URL, and the child page fallback covers the permastructs where the tag
+ * cannot.
  *
- * These tests exercise the resulting URLs: archive pagination, singles,
- * single pagination and attachments, across permastructs, hierarchies,
- * with_front and index permalinks.
+ * The base is shared when the post type is rebased on the page slug, when it
+ * is registered with the page path as its own slug, and when its permastruct
+ * starts with it. These tests exercise the resulting URLs in each case:
+ * archive pagination, singles, single pagination and attachments, across
+ * permastructs, hierarchies, with_front and index permalinks.
  */
 class ArchivePaginationTest extends TestCase
 {
@@ -57,6 +61,37 @@ class ArchivePaginationTest extends TestCase
         update_option('page_for_' . self::BOOK_POST_TYPE . '_use_slug', true);
 
         $this->reRegisterPostType(self::BOOK_POST_TYPE, $args);
+        flush_rewrite_rules();
+    }
+
+    /**
+     * Register the book post type on the page path, with the option off.
+     *
+     * @param array<string, mixed> $args Extra register_post_type() args
+     */
+    private function ownThePagePath(array $args = []): void
+    {
+        update_option('page_for_' . self::BOOK_POST_TYPE . '_use_slug', false);
+
+        $this->dropGeneratedRules();
+        $this->reRegisterPostType(self::BOOK_POST_TYPE, array_merge([
+            'rewrite' => ['slug' => 'home-for-books'],
+        ], $args));
+        flush_rewrite_rules();
+    }
+
+    /**
+     * Register the book post type again with the option off, the way the
+     * next request would. The fixture registers it before its page is
+     * assigned, which leaves it without anything the plugin does at
+     * registration.
+     */
+    private function registerWithoutPageSlug(): void
+    {
+        update_option('page_for_' . self::BOOK_POST_TYPE . '_use_slug', false);
+
+        $this->dropGeneratedRules();
+        $this->reRegisterPostType(self::BOOK_POST_TYPE);
         flush_rewrite_rules();
     }
 
@@ -236,21 +271,43 @@ class ArchivePaginationTest extends TestCase
         $this->assertSame($bookId, get_queried_object_id());
     }
 
+    public function testPostNamedAroundThePaginationBaseIsReachableWithoutPageSlug(): void
+    {
+        // The tag carries the lookahead on the post type's own slug too.
+        $this->registerWithoutPageSlug();
+
+        $bookId = (int) static::factory()->post->create([
+            'post_type' => self::BOOK_POST_TYPE,
+            'post_name' => 'pagemaster',
+        ]);
+
+        $this->get(home_url('/books/pagemaster/'));
+
+        $this->assertMatchedRule('books/(?!page/[0-9]+/?$)([^/]+)(?:/([0-9]+))?/?$');
+        $this->assertTrue(is_singular(self::BOOK_POST_TYPE));
+        $this->assertSame($bookId, get_queried_object_id());
+    }
+
     // -----------------------------------------------------------------
-    // Use page slug disabled: core's generic page rule does the work
+    // Use page slug disabled, the post type keeps a slug of its own
     // -----------------------------------------------------------------
 
     public function testArchivePaginationWithoutPageSlug(): void
     {
+        $this->registerWithoutPageSlug();
+
         $this->get(home_url('/home-for-books/page/2/'));
 
-        // No rule registered for that base: core's generic page rule resolves it.
+        // The post type rules sit on another base: core's generic page rule
+        // resolves it.
         $this->assertMatchedRule('(.?.+?)/page/?([0-9]{1,})/?$');
         $this->assertIsBookArchivePageTwo();
     }
 
     public function testAttachmentUnderSingleWithoutPageSlug(): void
     {
+        $this->registerWithoutPageSlug();
+
         $attachmentId = $this->createAttachment($this->bookIds[0]);
 
         $permalink = get_attachment_link($attachmentId);
@@ -258,8 +315,65 @@ class ArchivePaginationTest extends TestCase
 
         $this->get($permalink);
 
-        // No option, no lookahead on the tag, so nothing to repair either.
-        $this->assertMatchedRule('books/[^/]+/([^/]+)/?$');
+        // The tag carries the lookahead whatever the option says, so the
+        // attachment rules are repaired here too.
+        $this->assertMatchedRule('books/(?!page/[0-9]+/?$)[^/]+/([^/]+)/?$');
+        $this->assertTrue(is_attachment());
+        $this->assertSame($attachmentId, get_queried_object_id());
+    }
+
+    // -----------------------------------------------------------------
+    // Use page slug disabled, the post type is registered on the page path
+    //
+    // The option is one way to make the post type and the page share a base.
+    // Registering the post type with the page path as its slug is another,
+    // and the archive collides with the single rule just the same.
+    // -----------------------------------------------------------------
+
+    public function testArchivePaginationWhenThePostTypeOwnsThePagePath(): void
+    {
+        $this->ownThePagePath();
+
+        $this->assertStringStartsWith(
+            home_url('/home-for-books/'),
+            (string) get_permalink($this->bookIds[0])
+        );
+
+        $this->get(home_url('/home-for-books/page/2/'));
+
+        $this->assertMatchedRule('(.?.+?)/page/?([0-9]{1,})/?$');
+        $this->assertIsBookArchivePageTwo();
+    }
+
+    public function testArchivePaginationWhenAHierarchicalPostTypeOwnsThePagePath(): void
+    {
+        $this->ownThePagePath(['hierarchical' => true]);
+
+        $this->get(home_url('/home-for-books/page/2/'));
+
+        $this->assertMatchedRule('(.?.+?)/page/?([0-9]{1,})/?$');
+        $this->assertIsBookArchivePageTwo();
+    }
+
+    public function testSingleWhenThePostTypeOwnsThePagePath(): void
+    {
+        $this->ownThePagePath();
+
+        $this->get(get_permalink($this->bookIds[0]));
+
+        $this->assertTrue(is_singular(self::BOOK_POST_TYPE));
+        $this->assertSame($this->bookIds[0], get_queried_object_id());
+    }
+
+    public function testAttachmentUnderSingleWhenThePostTypeOwnsThePagePath(): void
+    {
+        $this->ownThePagePath();
+
+        $attachmentId = $this->createAttachment($this->bookIds[0]);
+
+        $this->get(get_attachment_link($attachmentId));
+
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)[^/]+/([^/]+)/?$');
         $this->assertTrue(is_attachment());
         $this->assertSame($attachmentId, get_queried_object_id());
     }
@@ -306,48 +420,51 @@ class ArchivePaginationTest extends TestCase
     // Custom permastruct (extended-cpts style)
     // -----------------------------------------------------------------
 
-    private function enableUseSlugWithPermastruct(): void
+    private function registerWithPermastruct(string $struct, bool $useSlug): void
     {
-        update_option('page_for_' . self::BOOK_POST_TYPE . '_use_slug', true);
+        update_option('page_for_' . self::BOOK_POST_TYPE . '_use_slug', $useSlug);
 
+        $this->dropGeneratedRules();
         $this->reRegisterPostType(self::BOOK_POST_TYPE);
 
         // extended-cpts registers its own permastruct after the post type.
-        add_permastruct(
-            self::BOOK_POST_TYPE,
-            'home-for-books/%' . self::GENRE_TAXONOMY . '%/%' . self::BOOK_POST_TYPE . '%',
-            ['with_front' => false]
-        );
+        add_permastruct(self::BOOK_POST_TYPE, $struct, ['with_front' => false]);
 
-        // Flush once, with the final permastruct in place: WP_Rewrite appends
-        // permastruct rules to extra_rules_top on every generation without
-        // ever resetting it, so a second flush would leave the rules of the
-        // previous permastruct in front.
         flush_rewrite_rules();
     }
 
-    public function testArchivePaginationWithCustomPermastruct(): void
+    /**
+     * Permastructs starting with the page path.
+     *
+     * Where the tag right after the page path is the post type's own, the
+     * lookahead keeps the single rules off the pagination. Where it is another
+     * one, greedy enough to match the pagination base, the lookahead cannot
+     * reach it and the child page fallback resolves the URL instead. The
+     * option plays no part either way: such a permastruct does not use the
+     * post type slug the option sets.
+     *
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function permastructProvider(): iterable
     {
-        $this->enableUseSlugWithPermastruct();
+        $book = '%' . self::BOOK_POST_TYPE . '%';
+        $structs = [
+            'a custom taxonomy' => 'home-for-books/%' . self::GENRE_TAXONOMY . '%/' . $book,
+            'the category' => 'home-for-books/%category%/' . $book,
+            'the author' => 'home-for-books/%author%/' . $book,
+            'the post type tag first' => 'home-for-books/' . $book,
+        ];
 
-        $this->get(home_url('/home-for-books/page/2/'));
-
-        $this->assertIsBookArchivePageTwo();
+        foreach ($structs as $label => $struct) {
+            yield "{$label}, use page slug on" => [$struct, true];
+            yield "{$label}, use page slug off" => [$struct, false];
+        }
     }
 
-    public function testArchivePaginationWithACategoryPermastruct(): void
+    #[DataProvider('permastructProvider')]
+    public function testArchivePaginationWithCustomPermastruct(string $struct, bool $useSlug): void
     {
-        // The tag right after the page slug is greedy enough to match the
-        // pagination base, and it is not the post type's own, so the lookahead
-        // cannot reach it. The child page fallback resolves it instead.
-        $this->enableUseSlug();
-
-        add_permastruct(
-            self::BOOK_POST_TYPE,
-            'home-for-books/%category%/%' . self::BOOK_POST_TYPE . '%',
-            ['with_front' => false]
-        );
-        flush_rewrite_rules();
+        $this->registerWithPermastruct($struct, $useSlug);
 
         $this->get(home_url('/home-for-books/page/2/'));
 
@@ -356,7 +473,10 @@ class ArchivePaginationTest extends TestCase
 
     public function testSingleWithCustomPermastruct(): void
     {
-        $this->enableUseSlugWithPermastruct();
+        $this->registerWithPermastruct(
+            'home-for-books/%' . self::GENRE_TAXONOMY . '%/%' . self::BOOK_POST_TYPE . '%',
+            true
+        );
 
         $this->get(home_url('/home-for-books/fantasy/' . get_post_field('post_name', $this->bookIds[0]) . '/'));
 

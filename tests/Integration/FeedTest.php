@@ -112,12 +112,13 @@ class FeedTest extends TestCase
     {
         // The feed rules are lost as soon as a page is assigned, whether or
         // not the post type is rebased on the page slug.
+        $this->dropGeneratedRules();
         $this->reRegisterPostType(self::BOOK_POST_TYPE);
         flush_rewrite_rules();
 
         $this->get(get_permalink($this->bookIds[0]) . 'feed/');
 
-        $this->assertMatchedRule('books/([^/]+)/(feed|rdf|rss|rss2|atom)/?$');
+        $this->assertMatchedRule('books/(?!page/[0-9]+/?$)([^/]+)/(feed|rdf|rss|rss2|atom)/?$');
         $this->assertTrue(is_singular(self::BOOK_POST_TYPE));
         $this->assertSame($this->bookIds[0], get_queried_object_id());
     }
@@ -154,6 +155,23 @@ class FeedTest extends TestCase
         $this->enableUseSlug();
 
         $this->get($this->getBookHomeUrl() . 'rss2/');
+
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)([^/]+)(?:/([0-9]+))?/?$');
+        $this->assertIsBookArchiveFeed();
+    }
+
+    public function testArchiveFeedResolvesWhenThePostTypeOwnsThePagePath(): void
+    {
+        // The option is off and the post type is registered with the page
+        // path as its own slug: the base is shared all the same, and the feed
+        // of the archive goes through the child page fallback.
+        $this->dropGeneratedRules();
+        $this->reRegisterPostType(self::BOOK_POST_TYPE, [
+            'rewrite' => ['slug' => 'home-for-books'],
+        ]);
+        flush_rewrite_rules();
+
+        $this->get($this->getBookHomeUrl() . 'feed/');
 
         $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)([^/]+)(?:/([0-9]+))?/?$');
         $this->assertIsBookArchiveFeed();

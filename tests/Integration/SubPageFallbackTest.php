@@ -8,14 +8,17 @@ use n5s\PageForCustomPostType\Core\Api;
 use n5s\PageForCustomPostType\Frontend\SubPageFallback;
 use n5s\PageForCustomPostType\Plugin;
 use n5s\PageForCustomPostType\Tests\Fixtures\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Integration tests for the child page fallback.
  *
- * When a post type is rebased on its page slug, its rules shadow every URL
+ * When a post type shares its base with its page, its rules shadow every URL
  * under the page. These tests cover the pages nested under the archive page
- * resolving anyway, the post type keeping priority when both exist, and the
- * fallback staying out of the way otherwise.
+ * resolving anyway, however the base came to be shared (the "use page slug"
+ * option, the post type's own slug, a permastruct), the post type keeping
+ * priority when both exist, and the fallback staying out of the way
+ * otherwise.
  */
 class SubPageFallbackTest extends TestCase
 {
@@ -53,6 +56,33 @@ class SubPageFallbackTest extends TestCase
         }
 
         register_post_type($postType, $args);
+    }
+
+    /**
+     * Register the book post type on the page path, with the option off.
+     */
+    private function ownThePagePath(): void
+    {
+        update_option('page_for_' . self::BOOK_POST_TYPE . '_use_slug', false);
+
+        $this->dropGeneratedRules();
+        $this->reRegisterPostType(self::BOOK_POST_TYPE, [
+            'rewrite' => ['slug' => 'home-for-books'],
+        ]);
+        flush_rewrite_rules();
+    }
+
+    private function registerWithPermastruct(string $struct, bool $useSlug): void
+    {
+        update_option('page_for_' . self::BOOK_POST_TYPE . '_use_slug', $useSlug);
+
+        $this->dropGeneratedRules();
+        $this->reRegisterPostType(self::BOOK_POST_TYPE);
+
+        // extended-cpts registers its own permastruct after the post type.
+        add_permastruct(self::BOOK_POST_TYPE, $struct, ['with_front' => false]);
+
+        flush_rewrite_rules();
     }
 
     private function createSubPages(): void
@@ -221,6 +251,91 @@ class SubPageFallbackTest extends TestCase
         $this->assertTrue(is_page());
         $this->assertSame($this->subPageId, get_queried_object_id());
         $this->assertSame(2, (int) get_query_var('cpage'));
+    }
+
+    // -----------------------------------------------------------------
+    // The base is shared without the option
+    //
+    // "Use page slug" is one way to put the post type on the page path. A
+    // post type registered with that path as its slug, or with a permastruct
+    // starting with it, shadows the same pages.
+    // -----------------------------------------------------------------
+
+    public function testChildPageResolvesWhenThePostTypeOwnsThePagePath(): void
+    {
+        $this->ownThePagePath();
+        $this->createSubPages();
+
+        // The post type really does own that base.
+        $this->assertStringStartsWith(
+            home_url('/home-for-books/'),
+            (string) get_permalink($this->bookIds[0])
+        );
+
+        $this->get(get_permalink($this->subPageId))->assertOk();
+
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)([^/]+)(?:/([0-9]+))?/?$');
+        $this->assertTrue(is_page());
+        $this->assertSame($this->subPageId, get_queried_object_id());
+    }
+
+    public function testGrandChildPageResolvesWhenThePostTypeOwnsThePagePath(): void
+    {
+        $this->ownThePagePath();
+        $this->createSubPages();
+
+        $this->get(get_permalink($this->deeperPageId))->assertOk();
+
+        // Matched as attachment=deeper without the fallback.
+        $this->assertMatchedRule('home-for-books/(?!page/[0-9]+/?$)[^/]+/([^/]+)/?$');
+        $this->assertTrue(is_page());
+        $this->assertSame($this->deeperPageId, get_queried_object_id());
+    }
+
+    public function testSingleStillResolvesWhenThePostTypeOwnsThePagePath(): void
+    {
+        $this->ownThePagePath();
+        $this->createSubPages();
+
+        $this->get(get_permalink($this->bookIds[0]));
+
+        $this->assertTrue(is_singular(self::BOOK_POST_TYPE));
+        $this->assertSame($this->bookIds[0], get_queried_object_id());
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function permastructProvider(): iterable
+    {
+        $book = '%' . self::BOOK_POST_TYPE . '%';
+        $structs = [
+            'a custom taxonomy' => 'home-for-books/%' . self::GENRE_TAXONOMY . '%/' . $book,
+            'the category' => 'home-for-books/%category%/' . $book,
+            'the post type tag first' => 'home-for-books/' . $book,
+        ];
+
+        foreach ($structs as $label => $struct) {
+            yield "{$label}, use page slug on" => [$struct, true];
+            yield "{$label}, use page slug off" => [$struct, false];
+        }
+    }
+
+    #[DataProvider('permastructProvider')]
+    public function testChildPagesResolveWithCustomPermastruct(string $struct, bool $useSlug): void
+    {
+        $this->registerWithPermastruct($struct, $useSlug);
+        $this->createSubPages();
+
+        $this->get(get_permalink($this->subPageId))->assertOk();
+
+        $this->assertTrue(is_page());
+        $this->assertSame($this->subPageId, get_queried_object_id());
+
+        $this->get(get_permalink($this->deeperPageId))->assertOk();
+
+        $this->assertTrue(is_page());
+        $this->assertSame($this->deeperPageId, get_queried_object_id());
     }
 
     // -----------------------------------------------------------------
@@ -446,9 +561,11 @@ class SubPageFallbackTest extends TestCase
     // Scope
     // -----------------------------------------------------------------
 
-    public function testDoesNotApplyToAnotherPostTypeSharingTheBase(): void
+    public function testAppliesWhateverRuleShadowsThePage(): void
     {
-        // A post type with no page of its own, registered on the same base.
+        // A post type with no page of its own, registered on the base of the
+        // book page. The fallback does not ask which rule shadowed the page:
+        // the URL is the page's own, and nothing else answered it.
         $this->createSubPages();
 
         register_post_type('plain_cpt', [
@@ -458,34 +575,42 @@ class SubPageFallbackTest extends TestCase
         ]);
         flush_rewrite_rules();
 
-        $this->get(home_url('/home-for-books/sub-page/'))->assertNotFound();
+        $this->get(home_url('/home-for-books/sub-page/'))->assertOk();
+
+        $this->assertMatchedRule('home-for-books/([^/]+)(?:/([0-9]+))?/?$');
+        $this->assertTrue(is_page());
+        $this->assertSame($this->subPageId, get_queried_object_id());
 
         unregister_post_type('plain_cpt');
     }
 
-    public function testDoesNotApplyToACollisionItDidNotCreate(): void
+    public function testDoesNotApplyOutsideThePageOfAPostType(): void
     {
-        // A page is assigned, "use page slug" is off, and the post type
-        // happens to be registered with the page path as its own rewrite
-        // slug. The collision is there but the plugin did not create it, so
-        // plain WordPress behaviour stands: the single rule wins and the URL
-        // 404s.
-        update_option('page_for_' . self::BOOK_POST_TYPE . '_use_slug', false);
+        // A page tree no post type is served from, shadowed by a post type
+        // that has no page: none of the plugin's business, plain WordPress
+        // behaviour stands and the URL 404s.
+        $parentId = (int) static::factory()->post->create([
+            'post_type' => 'page',
+            'post_name' => 'elsewhere',
+            'post_status' => 'publish',
+        ]);
+        static::factory()->post->create([
+            'post_type' => 'page',
+            'post_name' => 'a-child',
+            'post_status' => 'publish',
+            'post_parent' => $parentId,
+        ]);
 
-        $this->reRegisterPostType(self::BOOK_POST_TYPE, [
-            'rewrite' => ['slug' => 'home-for-books'],
+        register_post_type('plain_cpt', [
+            'public' => true,
+            'publicly_queryable' => true,
+            'rewrite' => ['slug' => 'elsewhere'],
         ]);
         flush_rewrite_rules();
 
-        $this->createSubPages();
+        $this->get(home_url('/elsewhere/a-child/'))->assertNotFound();
 
-        // The post type really does own that base.
-        $this->assertStringStartsWith(
-            home_url('/home-for-books/'),
-            (string) get_permalink($this->bookIds[0])
-        );
-
-        $this->get(home_url('/home-for-books/sub-page/'))->assertNotFound();
+        unregister_post_type('plain_cpt');
     }
 
     public function testCanBeDisabledWithFilter(): void

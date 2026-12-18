@@ -58,7 +58,9 @@ Both only fire when the slug actually differs from the saved value, on pages ass
 
 ### Child pages of the archive page
 
-With "use page slug" on, single posts and the archive page's children share the same base, and WordPress resolves that base to the post type first: `/products/spring-sale/` is looked up as a product, and 404s if there is none, even when a `spring-sale` page exists under the archive page. The plugin serves the page when no post matches, at any depth, so nesting pages under the archive page works.
+When single posts live under the archive page's path, single posts and the archive page's children share the same base, and WordPress resolves that base to the post type first: `/products/spring-sale/` is looked up as a product, and 404s if there is none, even when a `spring-sale` page exists under the archive page. The plugin serves the page when no post matches, at any depth, so nesting pages under the archive page works.
+
+This applies however the base ends up shared: "use page slug" is on, the post type is registered with a rewrite slug equal to the page's path, or it uses a custom permastruct starting with it.
 
 A post still wins over a page with the same slug, which is WordPress's own order. To turn the fallback off and let those URLs 404:
 

@@ -283,6 +283,23 @@ abstract class TestCase extends Test_Case
     }
 
     /**
+     * Forget the rewrite rules generated so far.
+     *
+     * WP_Rewrite appends permastruct rules to extra_rules_top on every
+     * generation and never resets it. Within a test, the rules of an earlier
+     * registration (the fixture's included, which registers the post types
+     * before their page is assigned) stay in front, and can resolve a URL the
+     * current registration would not. Call this before registering a post
+     * type again, so that a test only sees the rules it asked for.
+     */
+    protected function dropGeneratedRules(): void
+    {
+        global $wp_rewrite;
+
+        $wp_rewrite->extra_rules_top = [];
+    }
+
+    /**
      * Get the URL for the book home page.
      */
     protected function getBookHomeUrl(): string

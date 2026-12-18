@@ -106,20 +106,28 @@ final class RewriteManager
     }
 
     /**
-     * Exclude the pagination base from a post type's rewrite tag.
+     * Exclude the archive pagination from a post type's rewrite tag.
      *
      * The plugin turns has_archive off because the page is the archive, so
-     * core generates no pagination rule for that base. When the post type is
-     * rebased on the page slug, /{page}/page/2/ is then swallowed by the
-     * single rule, which matches with the post name set to the pagination
+     * core generates no pagination rule for that base. Wherever the post type
+     * rules and the page share a base, /{page}/page/2/ is then swallowed by
+     * the single rule, which matches with the post name set to the pagination
      * base, and 404s. A lookahead on the tag keeps the single rules off it,
      * and the page rules resolve the URL as they would anywhere else.
+     *
+     * Sharing a base does not take the "use page slug" option: a post type
+     * registered with the page path as its own slug collides just the same,
+     * so the tag is set for every post type that has a page.
      *
      * It goes on the tag rather than in a rule of its own so that every rule
      * derived from it inherits it, the copies a multilingual plugin builds by
      * prefixing the language included. A standalone rule would carry a page
      * path those plugins have no reason to translate, and would not be
      * duplicated per language either.
+     *
+     * The tag only helps when it comes right after the base. A permastruct
+     * that puts another tag there (/{page}/%category%/%postname%/) is out of
+     * its reach, and the child page fallback resolves those URLs instead.
      */
     public function addRewriteTags(WP_Post_Type $postType): void
     {

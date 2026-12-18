@@ -124,7 +124,7 @@ class CustomPermastructTest extends TestCase
         $this->assertStringContainsString('(?!page/[0-9]+/?$)', $wp_rewrite->rewritereplace[$tagIndex]);
     }
 
-    public function testPaginationBaseIsNotExcludedWhenUseSlugDisabled(): void
+    public function testPaginationBaseIsExcludedWhenUseSlugDisabled(): void
     {
         update_option('page_for_' . self::BOOK_POST_TYPE . '_use_slug', false);
 
@@ -132,10 +132,25 @@ class CustomPermastructTest extends TestCase
 
         global $wp_rewrite;
 
-        // The post type keeps its own slug, there is no collision to avoid.
+        // The option is not what makes the post type and the page share a
+        // base: the post type's own slug can be the page path just as well.
         $tagIndex = array_search('%' . self::BOOK_POST_TYPE . '%', $wp_rewrite->rewritecode, true);
 
         $this->assertNotFalse($tagIndex);
-        $this->assertStringNotContainsString('(?!page/[0-9]+/?$)', $wp_rewrite->rewritereplace[$tagIndex]);
+        $this->assertStringContainsString('(?!page/[0-9]+/?$)', $wp_rewrite->rewritereplace[$tagIndex]);
+    }
+
+    public function testPaginationBaseIsNotExcludedWithoutAPage(): void
+    {
+        delete_option('page_for_' . self::BOOK_POST_TYPE);
+
+        $this->reRegisterPostType(self::BOOK_POST_TYPE);
+
+        global $wp_rewrite;
+
+        $tagIndex = array_search('%' . self::BOOK_POST_TYPE . '%', $wp_rewrite->rewritecode, true);
+
+        $this->assertNotFalse($tagIndex);
+        $this->assertSame('([^/]+)', $wp_rewrite->rewritereplace[$tagIndex]);
     }
 }

@@ -170,6 +170,7 @@ class PolylangRoutingTest extends TestCase
             // Polylang attaches here are dropped as soon as the first test
             // ends. Take the snapshot again now that they are on, so they
             // become part of what gets restored.
+            // phpcs:ignore Syde.NamingConventions.VariableName.SnakeCaseVar -- The test case's own property.
             self::$hooks_saved = [];
             self::backup_hooks();
 

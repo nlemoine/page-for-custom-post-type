@@ -6,103 +6,59 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  php-versions:
-    runs-on: ubuntu-latest
-    outputs:
-      versions: ${{ steps.versions.outputs.version }}
-    steps:
-      - uses: actions/checkout@v6
-      - id: versions
-        uses: WyriHaximus/github-action-composer-php-versions-in-range@7c91c459140becf43d93d3975070f308ab791949  # v1.16.2
-        with:
-          upcomingReleases: true
-
-  unit-tests:
-    needs: php-versions
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        php: ${{ fromJson(needs.php-versions.outputs.versions) }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f  # 2.37.0
-        with:
-          php-version: ${{ matrix.php }}
-          coverage: none
-      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
-      - run: composer test:unit
-
-  integration-tests:
-    needs: php-versions
-    runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.wp == 'trunk' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        php: ${{ fromJson(needs.php-versions.outputs.versions) }}
-        wp: ['latest']
-        suite:
-          - test:core
-          - test:wordpress-seo
-          - test:polylang
-          - test:autodescription
-          - test:wpml
-          - test:advanced-custom-fields
-        include:
-          - php: '8.2'
-            wp: 'trunk'
-            suite: test:core
-    name: PHP ${{ matrix.php }} | WP ${{ matrix.wp }} | ${{ matrix.suite }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f  # 2.37.0
-        with:
-          php-version: ${{ matrix.php }}
-          coverage: none
-      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
-      - run: composer ${{ matrix.suite }}
-        env:
-          WP_VERSION: ${{ matrix.wp }}
+  # Coding standards, PHPStan and composer test (every suite) on every supported PHP version.
+  qa:
+    uses: nlemoine/.github/.github/workflows/php-qa.yml@bad71c155752af6fe38e49c39d736245544df036 # main as of 2026-12-03
+    permissions:
+      contents: read
+    with:
+      cs-tool: phpcs
+      # The Mantle test packages resolve to incompatible lowest versions.
+      test-lowest: false
+      # Its coverage leg runs the default suites only: the coverage job below runs one process per integration.
+      coverage: false
+      extra-test-legs: >-
+        [{"name": "WP trunk", "env": {"WP_VERSION": "trunk"}, "experimental": true}]
 
   coverage:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-      - uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f  # 2.37.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.2'
           coverage: pcov
-      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
-      - name: Coverage (core)
-        run: php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=unit,integration --coverage-php=build/coverage-core.cov
-      - name: Coverage (polylang)
-        run: PLUGINS=polylang php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-php=build/coverage-polylang.cov
-      - name: Coverage (WPML)
-        run: PLUGINS=wpml php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-php=build/coverage-wpml.cov
-      - name: Coverage (wordpress-seo)
-        run: PLUGINS=wordpress-seo php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-php=build/coverage-wordpress-seo.cov
-      - name: Coverage (autodescription)
-        run: PLUGINS=autodescription php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-php=build/coverage-autodescription.cov
-      - name: Coverage (advanced-custom-fields)
-        run: PLUGINS=advanced-custom-fields php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-php=build/coverage-advanced-custom-fields.cov
-      - name: Merge coverage
-        run: |
-          composer require --dev phpunit/phpcov --quiet
-          vendor/bin/phpcov merge build --clover build/coverage.xml
-      - uses: codecov/codecov-action@75cd11691c0faa626561e295848008c8a7dddffe  # v5.5.4
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+      # One process per integration, so one report each: Codecov merges them.
+      - run: php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=unit,integration --coverage-clover=build/coverage-core.xml
+      - run: php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-clover=build/coverage-polylang.xml
+        env:
+          PLUGINS: polylang
+      - run: php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-clover=build/coverage-wpml.xml
+        env:
+          PLUGINS: wpml
+      - run: php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-clover=build/coverage-wordpress-seo.xml
+        env:
+          PLUGINS: wordpress-seo
+      - run: php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-clover=build/coverage-autodescription.xml
+        env:
+          PLUGINS: autodescription
+      - run: php -d pcov.enabled=1 vendor/bin/phpunit --testsuite=plugin-integration --coverage-clover=build/coverage-advanced-custom-fields.xml
+        env:
+          PLUGINS: advanced-custom-fields
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          files: build/coverage.xml
+          files: build/coverage-core.xml,build/coverage-polylang.xml,build/coverage-wpml.xml,build/coverage-wordpress-seo.xml,build/coverage-autodescription.xml,build/coverage-advanced-custom-fields.xml
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-
-  static-analysis:
-    uses: inpsyde/reusable-workflows/.github/workflows/static-analysis-php.yml@6bbc8c9422de0f685b71cfb8f9cddd2b591e2c50  # main as of 2026-05-08
-
-  coding-standards:
-    uses: inpsyde/reusable-workflows/.github/workflows/coding-standards-php.yml@6bbc8c9422de0f685b71cfb8f9cddd2b591e2c50  # main as of 2026-05-08

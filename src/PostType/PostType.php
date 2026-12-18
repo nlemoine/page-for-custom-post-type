@@ -74,20 +74,18 @@ final class PostType
     }
 
     /**
-     * Keep the post type rules off the pagination base.
+     * Keep the post type rules off the archive pagination.
      *
-     * Only needed when the post type is rebased on the page slug: that's the
-     * case where the post type rules and the page share a base, so that
-     * /{page}/page/2/ is matched as a single. With the post type's own slug
-     * there is no collision and core's rules already resolve it.
+     * For every post type that has a page, whether or not it is rebased on
+     * the page slug. The post type rules and the page share a base as soon as
+     * the post type is registered with the page path as its slug, or with a
+     * permastruct starting with it, and /{page}/page/2/ is then matched as a
+     * single. Without a shared base all the exclusion costs is the second
+     * page of a post named after the pagination base.
      */
     public function excludePaginationBase(string $postType, WP_Post_Type $postTypeObject): void
     {
         if (!$this->api->shouldConsiderPostType($postTypeObject)) {
-            return;
-        }
-
-        if (!$this->api->shouldUsePageSlug($postType)) {
             return;
         }
 

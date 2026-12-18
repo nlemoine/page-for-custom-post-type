@@ -11,11 +11,12 @@ use WP_Post;
 use WP_Query;
 
 /**
- * Resolves child pages of a PFCPT page that the post type rules shadow.
+ * Resolves a PFCPT page and its child pages when the post type rules shadow
+ * them.
  *
- * When a post type is rebased on its page slug, the rules generated for that
- * post type sit in extra_rules_top, above the page rules, and swallow every
- * URL under the page:
+ * When a post type shares its base with its page, the rules generated for
+ * that post type sit in extra_rules_top, above the page rules, and swallow
+ * every URL under the page:
  *
  *     /books/a-child/          => post_type=book&name=a-child
  *     /books/a-child/deeper/   => attachment=deeper
@@ -24,6 +25,19 @@ use WP_Query;
  * whose regex fits and never reconsiders, and only page rules get the "does it
  * exist" treatment (WP::parse_request(), verbose page rules), which post type
  * rules don't.
+ *
+ * The base is shared when the post type is rebased on the page slug, but also
+ * when it is registered with the page path as its own slug, or with a
+ * permastruct that starts with it. In that last case the tag after the base
+ * is not always the post type's own (/books/%category%/%postname%/), the
+ * lookahead RewriteManager puts on the tag cannot reach it, and the archive's
+ * own URLs are shadowed as well:
+ *
+ *     /books/page/2/           => category_name=page&book=2
+ *
+ * So nothing here depends on the option or on the shape of the permastruct.
+ * What decides is where the page rules lead: to the page of a post type, or
+ * to a page below it.
  *
  * This runs from handle_404(), once the main query has come back empty: the
  * request is then matched again, against the page rules alone. Hooking there
@@ -124,11 +138,9 @@ final class SubPageFallback
         foreach ($candidates as $ancestorId) {
             $postType = array_search($ancestorId, $pageIds, true);
 
-            if (!\is_string($postType) || !$this->api->shouldUsePageSlug($postType)) {
-                continue;
+            if (\is_string($postType)) {
+                return $postType;
             }
-
-            return $postType;
         }
 
         return null;

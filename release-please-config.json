@@ -7,6 +7,8 @@
 			"release-type": "node",
 			"package-name": "page-for-custom-post-type",
 			"include-component-in-tag": false,
+			"draft": true,
+			"force-tag-creation": true,
 			"extra-files": [
 				{
 					"type": "generic",

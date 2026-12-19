@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.2.0](https://github.com/nlemoine/page-for-custom-post-type/compare/1.1.0...1.2.0) (2026-12-19)
+
+
+### Features
+
+* **admin:** add the posts page archive link to the Posts menu ([a41041f](https://github.com/nlemoine/page-for-custom-post-type/commit/a41041f5cc3db682430eeacbbf0328e7ac772eb3)), closes [#14](https://github.com/nlemoine/page-for-custom-post-type/issues/14)
+* **frontend:** serve the child pages of a page for custom post type ([7828f65](https://github.com/nlemoine/page-for-custom-post-type/commit/7828f65f6c0eaa3bbb473ac1440c603fd252a957))
+
+
+### Bug Fixes
+
+* **admin:** only link the posts page when a static front page is set ([8753723](https://github.com/nlemoine/page-for-custom-post-type/commit/87537231a7d868da27b466be9994bbf8f2b6c0ad))
+* **frontend:** find the child page through the page tree ([dd16fda](https://github.com/nlemoine/page-for-custom-post-type/commit/dd16fda9512a2d480b87dd7908b8c546e1d682e0))
+* **lifecycle:** flush the rewrite rules on upgrade ([b007c80](https://github.com/nlemoine/page-for-custom-post-type/commit/b007c8000f5dbe7b97be8c4ead2c985add649f35))
+* resolve the archive and its child pages whatever shares the base ([866d2ad](https://github.com/nlemoine/page-for-custom-post-type/commit/866d2adddc5c8483099bf8e1d2223de1f16b5307))
+* **rewrite:** exclude only the archive pagination from the post type rules ([395d488](https://github.com/nlemoine/page-for-custom-post-type/commit/395d4886e63876dff17384d393b831c575317529))
+* **rewrite:** keep the feeds of a post type served from a page ([d7ca235](https://github.com/nlemoine/page-for-custom-post-type/commit/d7ca2356c487e3de4bced182d9250bae5fae3d67))
+* **rewrite:** put the pagination exclusion back on the rewrite tag ([8056988](https://github.com/nlemoine/page-for-custom-post-type/commit/80569887bd6034fc333cd3797ded55c2cc93fd6d))
+
 ## [1.1.0](https://github.com/nlemoine/page-for-custom-post-type/compare/1.0.1...1.1.0) (2026-06-03)
 
 
